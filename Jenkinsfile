@@ -46,6 +46,12 @@ pipeline {
                 }
             }
         }
+        stage('Archive Artifacts') {
+            steps {
+                echo 'Публикация собранного приложения'
+                archiveArtifacts artifacts: 'client/dist/**', fingerprint: true
+            }
+        }
     }
 
     post {
