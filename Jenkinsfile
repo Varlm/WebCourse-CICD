@@ -2,69 +2,87 @@ pipeline {
     agent any
 
     options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout()
         timestamps()
-    }
-
-    environment {
-        PYTHON = 'C:\\Users\\semen\\AppData\\Local\\Programs\\Python\\Python313\\python.exe'
     }
 
     stages {
         stage('Checkout') {
             steps {
-                echo 'Получение исходного кода'
                 checkout scm
             }
         }
 
-        stage('Backend Dependencies') {
+        stage('Docker Environment') {
             steps {
-                bat '"%PYTHON%" -m venv venv'
-                bat 'venv\\Scripts\\python.exe -m pip install --upgrade pip'
-                bat 'venv\\Scripts\\python.exe -m pip install -r requirements.txt'
+                bat 'docker version'
+                bat 'docker compose version'
+                bat 'docker compose config'
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                bat 'docker compose build'
             }
         }
 
         stage('Backend Tests') {
             steps {
-                bat 'venv\\Scripts\\python.exe -m pytest -v'
+                bat 'docker run --rm museum-backend:1.0 python -m pytest -v'
             }
         }
 
-        stage('Frontend Dependencies') {
+        stage('Deploy') {
             steps {
-                dir('client') {
-                    bat 'npm ci'
-                }
+                bat 'docker compose up -d --no-build --force-recreate'
+                bat 'docker compose ps'
             }
         }
 
-        stage('Frontend Build') {
+        stage('Health Check') {
             steps {
-                dir('client') {
-                    bat 'npm run build'
-                }
-            }
-        }
-        stage('Archive Artifacts') {
-            steps {
-                echo 'Публикация собранного приложения'
-                archiveArtifacts artifacts: 'client/dist/**', fingerprint: true
+                powershell '''
+                    $ErrorActionPreference = "Stop"
+                    $urls = @(
+                        "http://localhost:8081/",
+                        "http://localhost:8081/admin/login/",
+                        "http://localhost:8081/static/admin/css/base.css"
+                    )
+
+                    foreach ($url in $urls) {
+                        $ok = $false
+
+                        for ($i = 0; $i -lt 15; $i++) {
+                            try {
+                                $response = Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 5
+                                if ($response.StatusCode -eq 200) {
+                                    Write-Host "$url : OK"
+                                    $ok = $true
+                                    break
+                                }
+                            } catch {
+                                Start-Sleep -Seconds 2
+                            }
+                        }
+
+                        if (-not $ok) {
+                            throw "Health check failed: $url"
+                        }
+                    }
+                '''
             }
         }
     }
 
     post {
         success {
-            echo 'CI Pipeline выполнен успешно!'
+            echo 'CI/CD completed successfully'
         }
 
         failure {
-            echo 'CI Pipeline завершился с ошибкой!'
-        }
-
-        always {
-            echo 'Выполнение Pipeline завершено.'
+            echo 'CI/CD failed'
         }
     }
 }

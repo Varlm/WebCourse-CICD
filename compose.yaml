@@ -1,0 +1,47 @@
+name: webcourse-main
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: museum-backend:1.0
+    environment:
+      DJANGO_DB_PATH: /app/data/db.sqlite3
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py collectstatic --noinput &&
+             exec gunicorn app.wsgi:application --bind 0.0.0.0:8000 --workers 2"
+    volumes:
+      - museum_data:/app/data
+      - museum_media:/app/media
+      - museum_static:/app/staticfiles
+    expose:
+      - "8000"
+    networks:
+      - museum_network
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    image: museum-frontend:1.0
+    volumes:
+      - museum_static:/var/www/static:ro
+      - museum_media:/var/www/media:ro
+    ports:
+      - "127.0.0.1:8081:80"
+    depends_on:
+      - backend
+    networks:
+      - museum_network
+    restart: unless-stopped
+
+volumes:
+  museum_data:
+  museum_media:
+  museum_static:
+
+networks:
+  museum_network:
+    driver: bridge

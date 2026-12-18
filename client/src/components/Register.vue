@@ -12,7 +12,7 @@ const message = ref('')
 
 async function initSession() {
   try {
-    await axios.get('http://127.0.0.1:8000/api/users/me/')
+    await axios.get('/api/users/me/')
   } catch (e) {
     console.log("initSession:", e)
   }
@@ -25,7 +25,7 @@ async function register() {
 
     await initSession()
 
-    const res = await axios.post('http://127.0.0.1:8000/api/register/', {
+    const res = await axios.post('/api/register/', {
       username: username.value,
       password: password.value
     })
